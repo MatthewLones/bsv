@@ -1,0 +1,40 @@
+%% Tigris demo — temporal flow
+%% Render with: mmdc -i sequence.mmd -o sequence.png
+sequenceDiagram
+  autonumber
+  participant H as Human
+  participant O as Orchestrator
+  participant T as Tigris (main bucket)
+  participant W1 as Worker-1
+  participant W2 as Worker-2
+  participant F1 as Fork-1
+  participant F2 as Fork-2
+  participant R as Webhook receiver
+  participant Cr as Critic
+
+  H->>O: npm run orchestrate
+  O->>T: PUT canon/research-goal.md + papers/raw/*
+  O->>T: createForks(main, 2)
+  T-->>O: forks=[F1, F2] (each with scoped creds)
+  par worker-1
+    O->>W1: spawn claude -p (env=F1 creds)
+    W1->>F1: aws s3 ls papers/raw/, GET papers
+    W1->>F1: PUT drafts/answer.md
+  and worker-2
+    O->>W2: spawn claude -p (env=F2 creds)
+    W2->>F2: aws s3 ls papers/raw/, GET papers
+    W2->>F2: PUT drafts/answer.md
+  end
+  O->>T: GET F1:drafts/answer.md, PUT T:drafts/pending/worker-1.md
+  T->>R: webhook OBJECT_CREATED_PUT (worker-1)
+  R->>Cr: spawn claude -p (review worker-1)
+  Cr->>T: PUT reviews/worker-1-review.md
+  O->>T: GET F2:drafts/answer.md, PUT T:drafts/pending/worker-2.md
+  T->>R: webhook OBJECT_CREATED_PUT (worker-2)
+  R->>Cr: spawn claude -p (review worker-2)
+  Cr->>T: PUT reviews/worker-2-review.md
+  H->>O: npm run approve worker-1
+  O->>T: createBucketSnapshot
+  O->>T: GET drafts/pending/worker-1.md, PUT canon/answers/worker-1.md
+  H->>O: npm run teardown
+  O->>T: teardownForks + teardownCoordination

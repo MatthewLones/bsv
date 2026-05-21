@@ -1,0 +1,29 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "IngestionWriteOnlyToPapers",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject",
+        "s3:AbortMultipartUpload"
+      ],
+      "Resource": [
+        "arn:aws:s3:::research-main-bsv-demo/papers/raw/*"
+      ]
+    },
+    {
+      "Sid": "IngestionListBucketForPapers",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::research-main-bsv-demo",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "papers/*"
+          ]
+        }
+      }
+    }
+  ]
+}

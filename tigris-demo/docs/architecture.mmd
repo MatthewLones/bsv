@@ -1,0 +1,35 @@
+%% Tigris demo — system architecture
+%% Render with: mmdc -i architecture.mmd -o architecture.png
+flowchart TB
+  subgraph Local["Local machine"]
+    O["orchestrator.ts<br/>(spawns subprocesses)"]
+    W["webhook-receiver.ts<br/>+ cloudflared tunnel"]
+    H["human (you)<br/>npm run approve"]
+    subgraph Subprocs["headless claude -p subprocesses"]
+      I["ingestion<br/>(root key)"]
+      WR1["worker-1<br/>(fork creds)"]
+      WR2["worker-2<br/>(fork creds)"]
+      C["critic<br/>(root key, scoped policy artifact)"]
+    end
+  end
+
+  subgraph Tigris["Tigris cloud"]
+    MB["research-main<br/>papers/ tasks/ canon/<br/>drafts/pending/ reviews/"]
+    F1["worker-1-fork<br/>(CoW of main)"]
+    F2["worker-2-fork<br/>(CoW of main)"]
+    WH["webhook config<br/>(via setupCoordination)"]
+  end
+
+  O -- "uploadSeedPapers + writeResearchGoal" --> MB
+  O -- "createForks(2)" --> F1
+  O -- "createForks(2)" --> F2
+  O -- "spawn" --> WR1
+  O -- "spawn" --> WR2
+  WR1 -- "aws s3 cp drafts/answer.md" --> F1
+  WR2 -- "aws s3 cp drafts/answer.md" --> F2
+  O -- "copy fork→main drafts/pending/" --> MB
+  MB -- "OBJECT_CREATED_PUT event" --> WH
+  WH -. "POST /draft-written" .-> W
+  W -- "spawn" --> C
+  C -- "PUT reviews/" --> MB
+  H -- "approve.ts: snapshot + copy" --> MB
